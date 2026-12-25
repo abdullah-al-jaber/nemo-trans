@@ -1,8 +1,8 @@
 package com.nemo.trans
 
+import android.database.Cursor
 import android.content.ContentProvider
 import android.content.ContentValues
-import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -18,11 +18,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class NemoBridge : ContentProvider() {
+    companion object {
+        const val SERVER = "localhost" // set to "localhost" or "mlkit"
+        const val TAG = "NemoBridge"
+        const val TIMEOUT = 6L
+    }
 
-    // Set to "localhost" or "mlkit".
-    private val translateServer = "mlkit"
-    private val executor = Executors.newCachedThreadPool()
-
+    private val threadPool = Executors.newCachedThreadPool()
     private val mlKitTranslator by lazy {
         Translation.getClient(
             TranslatorOptions.Builder()
@@ -39,17 +41,17 @@ class NemoBridge : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         if (method != "translate" || arg == null) return null
         val bundle = Bundle()
-        val result = when (translateServer) {
+        val result = when (SERVER) {
             "mlkit" -> fetchMlKit(arg)
             "localhost" -> fetchLocalHost(arg)
-            else -> throw IllegalArgumentException("Unknown translate server: $translateServer")
+            else -> throw IllegalArgumentException("Unknown Server: $SERVER")
         }
         bundle.putString("result", result)
         return bundle
     }
 
     private fun fetchLocalHost(arg: String): String? {
-        val future = executor.submit<String?> {
+        val future = threadPool.submit<String?> {
             val url = URL("http://localhost:8080/translate?text=${URLEncoder.encode(arg, "UTF-8")}")
             val conn = url.openConnection() as HttpURLConnection
             try {
@@ -63,18 +65,18 @@ class NemoBridge : ContentProvider() {
             }
         }
         return try {
-            future.get(6, TimeUnit.SECONDS)
+            future.get(TIMEOUT, TimeUnit.SECONDS)
         } catch (error: Exception) {
-            Log.e("NemoBridge", "Translation Failed: $arg", error)
+            Log.e(TAG, "Translation Failed: $arg", error)
             null
         }
     }
 
     private fun fetchMlKit(arg: String): String? {
         return try {
-            Tasks.await(mlKitTranslator.translate(arg), 6, TimeUnit.SECONDS)
+            Tasks.await(mlKitTranslator.translate(arg), TIMEOUT, TimeUnit.SECONDS)
         } catch (error: Exception) {
-            Log.e("NemoBridge", "Translation Failed: $arg", error)
+            Log.e(TAG, "Translation Failed: $arg", error)
             null
         }
     }
