@@ -14,20 +14,25 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 class NemoHook : XposedModule() {
-
-    private var appCtx: Context? = null
-    private val minFntSize = 1.5f
-
     companion object {
         const val TAG = "NemoHook"
         const val MIN_FONT_MM = 1.5f
+    }
+
+    private var applicationContext: Context? = null
+    private val bypassedTextView = HashSet<TextView>()
+
+    private fun bypassTextView(textView: TextView, bypassFunc: () -> Unit) {
+        bypassedTextView += textView
+        runCatching(bypassFunc)
+        bypassedTextView -= textView
     }
 
     private fun fitPnt(paint: Paint, original: String, translated: String, dpi: Float): Paint {
         val originalWidth = paint.measureText(original)
         val translatedWidth = paint.measureText(translated)
         if (originalWidth <= 0f || translatedWidth <= originalWidth) return paint
-        val minPx = minFntSize * dpi / 25.4f
+        val minPx = MIN_FONT_MM * dpi / 25.4f
         val fitSize = paint.textSize * (originalWidth / translatedWidth)
         val target = min(max(fitSize, minPx), paint.textSize)
         return Paint(paint).apply {
@@ -70,7 +75,7 @@ class NemoHook : XposedModule() {
         Application::class.java.getDeclaredMethod("onCreate").let { method ->
             hook(method).intercept { chain ->
                 val app = chain.thisObject as Application
-                appCtx = app.applicationContext
+                applicationContext = app.applicationContext
                 chain.proceed()
             }
         }
@@ -84,7 +89,7 @@ class NemoHook : XposedModule() {
         )
         textViewMethods.forEach { method ->
             hook(method).intercept { chain ->
-                val context = appCtx ?: return@intercept chain.proceed()
+                val context = applicationContext ?: return@intercept chain.proceed()
                 val view = chain.thisObject as TextView
                 val text = (chain.getArg(0) as? CharSequence)?.toString()
                 if (text.isNullOrBlank()) return@intercept chain.proceed()
@@ -92,10 +97,9 @@ class NemoHook : XposedModule() {
                 val args = chain.args.toTypedArray()
                 args[0] = NemoTranslator.translate(context, text) { result ->
                     if (result == text) return@translate
-                    view.post {
+                    bypassTextView(view) {
                         if (view.text?.toString() == text) view.text = result
                         if (view.hint?.toString() == text) view.hint = result
-
                     }
                 }
                 chain.proceed(args)
@@ -119,7 +123,7 @@ class NemoHook : XposedModule() {
         }
         canvasClassMethods.forEach { method ->
             hook(method).intercept { chain ->
-                val context = appCtx ?: return@intercept chain.proceed()
+                val context = applicationContext ?: return@intercept chain.proceed()
                 val raw = chain.getArg(0) ?: return@intercept chain.proceed()
                 val text = if (raw is CharArray) String(raw) else raw.toString()
                 if (text.isBlank()) return@intercept chain.proceed()

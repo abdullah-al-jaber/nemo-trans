@@ -10,30 +10,26 @@ import androidx.core.net.toUri
 
 object NemoTranslator {
     private const val TAG = "NemoTranslator"
+    private val BRIDGE = "content://com.nemo.trans.bridge".toUri()
+
     private val threadPool = Executors.newFixedThreadPool(4)
     private val mainLooper = Handler(Looper.getMainLooper())
     private val cacheData = ConcurrentHashMap<String, String>()
-    private val currentKeys = ConcurrentHashMap.newKeySet<String>()
-    private val completeData = ConcurrentHashMap.newKeySet<String>()
+    private val onResults = HashMap<String, MutableList<(String) -> Unit>>()
 
     fun translate(context: Context, text: String, onResult: (String) -> Unit): String {
-        if (completeData.contains((text))) return text
         cacheData[text]?.let { return it }
-        if (currentKeys.add(text)) {
-            threadPool.execute {
-                val result = try {
-                    context.contentResolver.call(
-                        "content://com.nemo.trans.bridge".toUri(), "translate", text, null
-                    )?.getString("result")
-                } catch (error: Exception) {
-                    Log.e(TAG, "Request Failed: $text", error)
-                    null
-                }
-                currentKeys.remove(text)
-                if (result.isNullOrBlank()) return@execute
+        val shouldOnResult = synchronized(onResults) {
+            (text !in onResults).also { onResults.getOrPut(text) { mutableListOf() }.add(onResult) }
+        }
+        if (shouldOnResult) threadPool.execute {
+            val result = runCatching {
+                context.contentResolver.call(BRIDGE, "translate", text, null)?.getString("result")
+            }.onFailure { Log.e(TAG, "Request Failed: $text", it) }.getOrNull()
+            val callbacks = synchronized(onResults) { onResults.remove(text).orEmpty() }
+            if (!result.isNullOrBlank()) {
                 cacheData[text] = result
-                completeData.add(result)
-                mainLooper.post { onResult(result) }
+                mainLooper.post { callbacks.forEach { it(result) } }
             }
         }
         return text
