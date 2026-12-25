@@ -74,8 +74,7 @@ class NemoHook : XposedModule() {
 
         Application::class.java.getDeclaredMethod("onCreate").let { method ->
             hook(method).intercept { chain ->
-                val app = chain.thisObject as Application
-                applicationContext = app.applicationContext
+                applicationContext = (chain.thisObject as Application).applicationContext
                 chain.proceed()
             }
         }
