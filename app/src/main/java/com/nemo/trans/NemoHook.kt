@@ -24,7 +24,7 @@ class NemoHook : XposedModule() {
 
     private fun bypassTextView(textView: TextView, bypassFunc: () -> Unit) {
         bypassedTextView += textView
-        runCatching(bypassFunc)
+        runCatching(bypassFunc).onFailure { error -> Log.e(TAG, "Bypass TextView Failed", error) }
         bypassedTextView -= textView
     }
 
@@ -90,6 +90,7 @@ class NemoHook : XposedModule() {
             hook(method).intercept { chain ->
                 val context = applicationContext ?: return@intercept chain.proceed()
                 val view = chain.thisObject as TextView
+                if (view in bypassedTextView) return@intercept chain.proceed()
                 val text = (chain.getArg(0) as? CharSequence)?.toString()
                 if (text.isNullOrBlank()) return@intercept chain.proceed()
                 if ((chain.args.getOrNull(1) as? TextView.BufferType) == TextView.BufferType.EDITABLE || view.keyListener != null) return@intercept chain.proceed()
