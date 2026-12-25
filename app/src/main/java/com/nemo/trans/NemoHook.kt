@@ -17,6 +17,7 @@ class NemoHook : XposedModule() {
 
     private var appCtx: Context? = null
     private val minFntSize = 1.5f
+
     companion object {
         const val TAG = "NemoHook"
         const val MIN_FONT_MM = 1.5f

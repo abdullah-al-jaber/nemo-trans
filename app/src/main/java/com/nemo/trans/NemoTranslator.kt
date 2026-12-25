@@ -11,17 +11,14 @@ import androidx.core.net.toUri
 object NemoTranslator {
     private const val TAG = "NemoTranslator"
     private val threadPool = Executors.newFixedThreadPool(4)
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainLooper = Handler(Looper.getMainLooper())
     private val cacheData = ConcurrentHashMap<String, String>()
     private val currentKeys = ConcurrentHashMap.newKeySet<String>()
     private val completeData = ConcurrentHashMap.newKeySet<String>()
 
     fun translate(context: Context, text: String, onResult: (String) -> Unit): String {
         if (completeData.contains((text))) return text
-        cacheData[text]?.let {
-            mainHandler.post { onResult(it) }
-            return it
-        }
+        cacheData[text]?.let { return it }
         if (currentKeys.add(text)) {
             threadPool.execute {
                 val result = try {
@@ -29,14 +26,14 @@ object NemoTranslator {
                         "content://com.nemo.trans.bridge".toUri(), "translate", text, null
                     )?.getString("result")
                 } catch (error: Exception) {
-                    Log.e(TAG, "Request Async Failed: $text", error)
+                    Log.e(TAG, "Request Failed: $text", error)
                     null
                 }
                 currentKeys.remove(text)
                 if (result.isNullOrBlank()) return@execute
                 cacheData[text] = result
                 completeData.add(result)
-                mainHandler.post { onResult(result) }
+                mainLooper.post { onResult(result) }
             }
         }
         return text
