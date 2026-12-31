@@ -1,0 +1,13 @@
+[versions]
+agp = "9.5.3"
+coreKtx = "1.20.0"
+lsposed = "102.0.0"
+mlkit = "17.0.3"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkit" }
+xposed-api = { module = "io.github.libxposed:api", version.ref = "lsposed" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
